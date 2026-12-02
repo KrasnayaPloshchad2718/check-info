@@ -9,17 +9,16 @@ from collections import defaultdict
 from flask import Flask, jsonify, render_template
 
 app = Flask(__name__)
-
 # ==============================
 # Settings
 # ==============================
 
-GAS_URL = os.environ.get("https://script.google.com/macros/s/AKfycbyOw0kysHldVbRTWNbSwnBsMAx24-oWT6pVDenMM3T_GlYP_yHJb48Q79FzWLPGZiY9/exec", "")
+GAS_URL = "https://script.google.com/macros/s/AKfycbyOw0kysHldVbRTWNbSwnBsMAx24-oWT6pVDenMM3T_GlYP_yHJb48Q79FzWLPGZiY9/exec"
+
 POLL_INTERVAL = 5
 
 VOTE_ITEMS = ["技術", "一体感", "表現"]
 POINTS = [3, 2, 1]
-
 # ==============================
 # Cache
 # ==============================
