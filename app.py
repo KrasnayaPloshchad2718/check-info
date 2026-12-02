@@ -219,23 +219,22 @@ def process_responses(responses):
 def update_data():
 
     while True:
-
         try:
-
             responses = fetch_responses()
             result = process_responses(responses)
 
             with cache_lock:
+                cache.clear()
                 cache.update(result)
 
             print(
                 f"[UPDATE] {len(responses)} responses / "
-                f"{len(result['total'])} classes"
+                f"{len(result['total'])} classes / "
+                f"updated_at={result['updated_at']}"
             )
 
         except Exception as e:
-
-            print("[ERROR]", str(e))
+            print("[ERROR]", repr(e))
 
             with cache_lock:
                 cache["error"] = str(e)
