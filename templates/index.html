@@ -1,0 +1,82 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#111827">
+
+    <title>クラス別投票集計</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+    <header class="header">
+        <div class="header-inner">
+            <div>
+                <p class="eyebrow">VOTING DASHBOARD</p>
+                <h1>クラス別投票集計</h1>
+                <p class="subtitle">各項目のランキングと総合結果</p>
+            </div>
+
+            <div class="connection">
+                <span id="status" class="status">接続確認中...</span>
+                <p id="updated">取得待機中</p>
+            </div>
+        </div>
+    </header>
+
+    <main class="container">
+
+        <section class="summary">
+            <div class="summary-card">
+                <p class="summary-label">回答数</p>
+                <p class="summary-value" id="response-count">0</p>
+                <span class="summary-unit">件</span>
+            </div>
+
+            <div class="summary-card">
+                <p class="summary-label">回答者数</p>
+                <p class="summary-value" id="voter-count">0</p>
+                <span class="summary-unit">人</span>
+            </div>
+        </section>
+
+        <section class="section">
+            <div class="section-heading">
+                <div>
+                    <p class="eyebrow">CATEGORY RANKING</p>
+                    <h2>項目別ランキング</h2>
+                </div>
+            </div>
+
+            <div id="categories" class="categories">
+                <p class="loading">データを読み込んでいます...</p>
+            </div>
+        </section>
+
+        <section class="section total-section">
+            <div class="section-heading">
+                <div>
+                    <p class="eyebrow">OVERALL RANKING</p>
+                    <h2>総合ランキング</h2>
+                </div>
+            </div>
+
+            <div id="total-ranking" class="total-ranking ranking">
+                <p class="loading">データを読み込んでいます...</p>
+            </div>
+        </section>
+
+        <footer>
+            <p>CLASS VOTING DASHBOARD</p>
+            <p>自動更新：5秒間隔</p>
+        </footer>
+
+    </main>
+
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>
