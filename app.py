@@ -1,5 +1,4 @@
 
-import os
 import time
 import threading
 import requests
@@ -9,6 +8,7 @@ from collections import defaultdict
 from flask import Flask, jsonify, render_template
 
 app = Flask(__name__)
+
 # ==============================
 # Settings
 # ==============================
@@ -16,9 +16,11 @@ app = Flask(__name__)
 GAS_URL = "https://script.google.com/macros/s/AKfycbyOw0kysHldVbRTWNbSwnBsMAx24-oWT6pVDenMM3T_GlYP_yHJb48Q79FzWLPGZiY9/exec"
 
 POLL_INTERVAL = 5
+REQUEST_TIMEOUT = 30
 
 VOTE_ITEMS = ["技術", "一体感", "表現"]
 POINTS = [3, 2, 1]
+
 # ==============================
 # Cache
 # ==============================
@@ -41,13 +43,22 @@ cache = {
 def fetch_responses():
 
     if not GAS_URL:
-        raise ValueError("FORMS_API_URL が設定されていません")
+        raise ValueError("GAS_URL が設定されていません")
 
-    response = requests.get(GAS_URL, timeout=30)
+    response = requests.get(
+        GAS_URL,
+        timeout=REQUEST_TIMEOUT
+    )
+
     response.raise_for_status()
 
     data = response.json()
+
+    if "responses" not in data:
+        raise ValueError("GASのレスポンスにresponsesがありません")
+
     return data["responses"]
+
 
 # ==============================
 # Answer extraction
@@ -62,6 +73,7 @@ def get_answer(response, title):
 
     return None
 
+
 # ==============================
 # Latest response selection
 # ==============================
@@ -72,8 +84,15 @@ def get_latest_responses(responses):
 
     for response in responses:
 
-        own_class = get_answer(response, "クラスを選択")
-        number = get_answer(response, "出席番号")
+        own_class = get_answer(
+            response,
+            "クラスを選択"
+        )
+
+        number = get_answer(
+            response,
+            "出席番号"
+        )
 
         if own_class is None or number is None:
             continue
@@ -93,6 +112,7 @@ def get_latest_responses(responses):
 
     return list(latest.values())
 
+
 # ==============================
 # Score calculation
 # ==============================
@@ -100,8 +120,10 @@ def get_latest_responses(responses):
 def calculate_scores(responses):
 
     scores = defaultdict(lambda: defaultdict(int))
+
     invalid_votes = defaultdict(int)
     valid_votes = defaultdict(int)
+
     classes = set()
 
     for response in responses:
@@ -119,9 +141,16 @@ def calculate_scores(responses):
             if not isinstance(answers, list):
                 continue
 
-            answers = [str(x).strip() for x in answers]
+            answers = [
+                str(x).strip()
+                for x in answers
+            ]
+
+            # 自分のクラスへの投票があれば
+            # その項目の投票全体を無効化
 
             if own_class in answers:
+
                 invalid_votes[title] += 1
                 continue
 
@@ -130,9 +159,16 @@ def calculate_scores(responses):
             for rank, class_name in enumerate(answers[:3]):
 
                 classes.add(class_name)
+
                 scores[title][class_name] += POINTS[rank]
 
-    return scores, valid_votes, invalid_votes, classes
+    return (
+        scores,
+        valid_votes,
+        invalid_votes,
+        classes
+    )
+
 
 # ==============================
 # Ranking
@@ -141,7 +177,10 @@ def calculate_scores(responses):
 def class_sort_key(class_name):
 
     try:
-        return int(class_name.replace("組", ""))
+        return int(
+            class_name.replace("組", "")
+        )
+
     except ValueError:
         return 999
 
@@ -169,11 +208,15 @@ def make_ranking(score_dict, classes):
         if index > 0 and (
             item["points"] == result[index - 1]["points"]
         ):
+
             item["rank"] = result[index - 1]["rank"]
+
         else:
+
             item["rank"] = index + 1
 
     return result
+
 
 # ==============================
 # Full processing
@@ -183,34 +226,58 @@ def process_responses(responses):
 
     latest = get_latest_responses(responses)
 
-    scores, valid, invalid, classes = calculate_scores(latest)
+    scores, valid, invalid, classes = calculate_scores(
+        latest
+    )
 
     categories = {}
 
     for title in VOTE_ITEMS:
 
         categories[title] = {
+
             "valid_votes": valid[title],
+
             "invalid_votes": invalid[title],
-            "ranking": make_ranking(scores[title], classes)
+
+            "ranking": make_ranking(
+                scores[title],
+                classes
+            )
         }
+
+    # 総合得点
 
     total_scores = defaultdict(int)
 
     for title in VOTE_ITEMS:
+
         for class_name, point in scores[title].items():
+
             total_scores[class_name] += point
 
-    total = make_ranking(total_scores, classes)
+    total = make_ranking(
+        total_scores,
+        classes
+    )
 
     return {
+
         "response_count": len(responses),
+
         "unique_voters": len(latest),
+
         "categories": categories,
+
         "total": total,
-        "updated_at": datetime.now(timezone.utc).isoformat(),
+
+        "updated_at": datetime.now(
+            timezone.utc
+        ).isoformat(),
+
         "error": None
     }
+
 
 # ==============================
 # Background polling
@@ -219,27 +286,81 @@ def process_responses(responses):
 def update_data():
 
     while True:
+
         try:
+
             responses = fetch_responses()
+
             result = process_responses(responses)
 
             with cache_lock:
+
                 cache.clear()
                 cache.update(result)
 
             print(
                 f"[UPDATE] {len(responses)} responses / "
                 f"{len(result['total'])} classes / "
-                f"updated_at={result['updated_at']}"
+                f"updated_at={result['updated_at']}",
+                flush=True
             )
 
         except Exception as e:
-            print("[ERROR]", repr(e))
+
+            print(
+                "[ERROR]",
+                repr(e),
+                flush=True
+            )
 
             with cache_lock:
+
                 cache["error"] = str(e)
 
         time.sleep(POLL_INTERVAL)
+
+
+# ==============================
+# Background thread control
+# ==============================
+
+polling_thread = None
+polling_lock = threading.Lock()
+
+
+def start_polling():
+
+    global polling_thread
+
+    with polling_lock:
+
+        if (
+            polling_thread is None
+            or not polling_thread.is_alive()
+        ):
+
+            polling_thread = threading.Thread(
+                target=update_data,
+                daemon=True
+            )
+
+            polling_thread.start()
+
+            print(
+                "[SYSTEM] Polling thread started",
+                flush=True
+            )
+
+
+# ==============================
+# Start polling on request
+# ==============================
+
+@app.before_request
+def ensure_polling():
+
+    start_polling()
+
 
 # ==============================
 # HTML
@@ -247,7 +368,9 @@ def update_data():
 
 @app.route("/")
 def index():
+
     return render_template("index.html")
+
 
 # ==============================
 # API endpoints
@@ -257,6 +380,7 @@ def index():
 def results():
 
     with cache_lock:
+
         return jsonify(cache)
 
 
@@ -264,19 +388,28 @@ def results():
 def health():
 
     with cache_lock:
+
         return jsonify({
+
             "status": "ok",
+
             "updated_at": cache["updated_at"],
+
             "error": cache["error"]
+
         })
 
+
 # ==============================
-# Start server
+# Main
 # ==============================
 
-polling_thread = threading.Thread(
-    target=update_data,
-    daemon=True
-)
+if __name__ == "__main__":
 
-polling_thread.start()
+    start_polling()
+
+    app.run(
+        host="0.0.0.0",
+        port=5000,
+        debug=False
+    )
